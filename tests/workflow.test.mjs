@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { stripVTControlCharacters } from "node:util";
+import { mkdtemp, rm, symlink, writeFile, link } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { nextMode, decision, taskCommand, validateTasks, pulse, Meter, ordinary } from "../src/policy.ts";
+test("Accept asks for every operation, Auto directly allows all tools", () => {
+  assert.equal(nextMode("accept"), "auto");
+  assert.equal(nextMode("auto"), "accept");
+  for (const name of [
+    "read",
+    "ls",
+    "grep",
+    "write",
+    "edit",
+    "bash",
+    "bash",
+    "Agent",
+    "powershell",
+    "codemode",
+    "mcp__codegraph__codegraph_node",
+    "mcp__playwright__browser_click",
+    "other",
+  ]) {
+    assert.equal(decision("auto", name), "allow");
+    assert.equal(decision("accept", name), "ask");
+  }
+  for (const name of ["TodoWrite", "AskUserQuestion"]) assert.equal(decision("accept", name), "allow");
+});
+test("Snapshots only cover ordinary project files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pi-claude-paths-"));
+  try {
+    const act = (path) => ordinary(root, path);
+    await writeFile(join(root, "plain.ts"), "test");
+    assert.ok(act("plain.ts"));
+    assert.ok(act("src/new.ts"));
+    await symlink("missing", join(root, "dangling"));
+    await symlink("..", join(root, "outside"));
+    await link(join(root, "plain.ts"), join(root, "alias"));
+    for (const x of [
+      "../outside",
+      "@path",
+      "~/.profile",
+      "alias",
+      "outside/new",
+      "dangling",
+      ".env.local",
+      ".git/config",
+      ".pi/foo",
+      "nested/.claude/settings.json",
+      "a.key",
+      "AGENTS.md",
+      "/tmp/other",
+    ])
+      assert.equal(act(x), false, x);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+test("Only one checklist item can be active. Old snapshots are immutable", () => {
+  const a = taskCommand([], "add 中文任务");
+  const b = taskCommand(taskCommand(a, "add Two"), "start 1");
+  const c = taskCommand(b, "start 2");
+  assert.equal(b[0].status, "in_progress");
+  assert.equal(c[0].status, "pending");
+  assert.equal(taskCommand(c, "done 2")[1].status, "completed");
+  assert.throws(() => taskCommand(a, "done 5"));
+  assert.throws(() => validateTasks([b[0], c[1]]));
+  assert.deepEqual(taskCommand(b, "clear"), []);
+});
+test("Output estimate is replaced by reported usage; subsequent assistant steps accumulate", () => {
+  const m = new Meter();
+  m.begin(1000);
+  m.delta("test", 0);
+  assert.match(m.summary(2000), /≈1 tokens/);
+  m.finish(5);
+  m.delta("你好", 3);
+  assert.equal(m.summary(64000), "1m 3s · ↓ 8 tokens");
+  m.finish(4);
+  assert.equal(m.summary(64000), "1m 3s · ↓ 9 tokens");
+  m.begin(64000);
+  assert.equal(m.summary(64999), "0s · ↓ 0 tokens");
+});
+test("Spinner keeps a single glyph, including the last frame", () => {
+  const frames = pulse();
+  assert.ok(new Set(frames).size > 2);
+  for (const f of [...frames, frames[0]]) assert.equal(stripVTControlCharacters(f + " Working"), "✻ Working");
+});
+import { transcript } from "../src/policy.ts";
+test("Message decoration leaves fenced code and list structure intact", () => {
+  assert.equal(transcript("请继续", "user"), "❯ 请继续");
+  assert.equal(transcript("Done", "assistant"), "● Done");
+  assert.equal(transcript("## Title", "assistant"), "## ● Title");
+  for (const block of [
+    "```ts\nconst x = 1;\n```",
+    "1. first\n2. second",
+    "|code|\n|---|\n|中文|",
+    "> quoted",
+  ]) {
+    assert.equal(transcript(block, "assistant"), "●\n\n" + block);
+  }
+  assert.equal(transcript("abc", "assistant-thinking"), "abc");
+});

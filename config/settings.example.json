@@ -1,0 +1,17 @@
+{
+  "theme": "claude-dark",
+  "hideThinkingBlock": true,
+  "quietStartup": "header",
+  "defaultTools": [
+    "+grep",
+    "+find"
+  ],
+  "terminal": {
+    "showImages": false
+  },
+  "packages": [
+    "./packages/pi-claude",
+    "npm:@tintinweb/pi-subagents",
+    "npm:pi-prompt-jump"
+  ]
+}

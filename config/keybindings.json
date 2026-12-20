@@ -1,0 +1,15 @@
+{
+  "app.model.select": "alt+m",
+  "app.model.cycleForward": "alt+p",
+  "app.model.cycleBackward": "ctrl+shift+p",
+  "tui.editor.cursorUp": [
+    "up",
+    "ctrl+p"
+  ],
+  "tui.editor.cursorDown": [
+    "down",
+    "ctrl+n"
+  ],
+  "app.thinking.toggle": "alt+o",
+  "app.thinking.cycle": "alt+t"
+}

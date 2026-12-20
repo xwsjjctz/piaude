@@ -1,0 +1,24 @@
+{
+  "name": "pi-claude",
+  "version": "0.3.4",
+  "private": true,
+  "description": "Claude Code-style terminal controls and local usage views for Pi",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@earendil-works/pi-tui": "^1.10.0",
+    "@earendil-works/pi-ai": "^1.10.0",
+    "typebox": "^1.3.0"
+  }
+}
