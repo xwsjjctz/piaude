@@ -27,8 +27,10 @@ test("Restart retains submitted prompts, multiline text, commands and arguments 
   next.add(items[1]);
   assert.deepEqual(next.entries(), [items[0], ...items.slice(2), items[1]]);
   next.close();
-  assert.equal(statSync(dir).mode & 0o777, 0o700);
-  assert.equal(statSync(join(dir, readdirSync(dir)[0])).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal(statSync(dir).mode & 0o777, 0o700);
+    assert.equal(statSync(join(dir, readdirSync(dir)[0])).mode & 0o777, 0o600);
+  }
 });
 test("Interleaved windows cannot overwrite each other; directories are isolated", (t) => {
   const { open, other } = fixture(t);
@@ -123,6 +125,17 @@ test("Skip common secret patterns, oversized entries, control sequences and exit
     "\tline one\nline two",
   ])
     assert.equal(eligible(s), true);
+});
+test("A linked database cannot redirect history writes outside the directory", (t) => {
+  const { open, dir, root } = fixture(t);
+  open().close();
+  const path = join(dir, readdirSync(dir)[0]);
+  const target = join(root, "outside.sqlite");
+  rmSync(path);
+  writeFileSync(target, "", { mode: 0o600 });
+  symlinkSync(target, path);
+  assert.throws(() => open());
+  assert.equal(statSync(target).size, 0);
 });
 test("Unsafe storage path fails closed", (t) => {
   const { open, dir, other } = fixture(t);

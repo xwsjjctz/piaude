@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { searchHistory, snippet } from "../src/fuzzy.ts";
@@ -84,7 +84,9 @@ test("Recent directories merge read-only, skip unsafe stores, respect clear and 
   fresh.clear();
   assert.deepEqual(fresh.entries(), []);
   assert.deepEqual(all(), ["shared", "/checkpoint before"]);
-  chmodSync(path, 0o644);
+  // chmod cannot make a file group-readable on Windows. Use an unsafe hard link instead.
+  if (process.platform === "win32") linkSync(path, join(root, "linked.sqlite"));
+  else chmodSync(path, 0o644);
   symlinkSync(path, join(folder, "a".repeat(64) + ".sqlite"));
   writeFileSync(join(folder, "b".repeat(64) + ".sqlite"), "invalid", { mode: 0o600 });
   assert.deepEqual(all(), []);

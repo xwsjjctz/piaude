@@ -13,6 +13,18 @@ pi
 
 在空输入框按 `?` 查看帮助。已有窗口可用 `/reload`。扩展由 Pi 直接加载 TypeScript。安装前请检查源码，扩展具有当前用户的本地访问权限。
 
+### 启用 Shift+Tab
+
+Pi 默认用 `Shift+Tab` 切换思考等级。要用它切换权限模式，请将 `"app.thinking.cycle": "alt+t"` 合并到 `~/.pi/agent/keybindings.json`（Windows：`%USERPROFILE%\.pi\agent\keybindings.json`），然后执行 `/reload`。文件不存在时可直接创建：
+
+```json
+{
+  "app.thinking.cycle": "alt+t"
+}
+```
+
+如需下表中的整套键位，请改用 `config/keybindings.json`。不改键时，Pi 会提示并跳过扩展的 `Shift+Tab`，仍可用 `/permissions` 切换权限模式。
+
 ## 可选配置
 
 先备份现有配置。以下文件均为样例，按需合并到 Pi 数据目录（默认 `~/.pi/agent/`）。安装扩展本身不会覆盖这些配置。
@@ -59,7 +71,7 @@ pi
 - 提交时保存普通消息、带参数的内置和扩展 `/` 指令，以及手动输入的 `!` 和 `!!` 命令。未提交的草稿、工具输出、权限问答和图片内容不写入输入历史。
 - 第一次在某个目录启用时，会从该目录近期 Pi 会话中尝试补回用户文字和手动 Shell 命令。最多查看 32 个会话的末尾，单文件读取上限 2 MiB，合计最多 8 MiB。旧版没有保存的斜杠指令无法补回。
 - `/history` 查看本目录的持久化条数。`/history clear` 确认后清空本目录的持久化历史并重置当前输入框的历史，不删除 Pi 会话。不会再次从旧记录批量导入。其他已打开的终端可能仍有内存记录，恢复旧会话时 Pi 也可能回填该会话的消息。
-- 数据存放在 `~/.pi/agent/pi-claude-history/` 的本地 SQLite 文件中，目录和文件权限分别为 0700、0600。内容未加密。跳过 `/login`、`/logout`、`/history`、`/exit`、`/quit`、`/reload`、超过 128 KiB 的输入及部分常见凭据格式。过滤不能识别所有敏感内容，使用 `pi --no-session` 可让该次交互只用内存历史。
+- 数据存放在 `~/.pi/agent/pi-claude-history/` 的本地 SQLite 文件中，在 macOS 和 Linux 上目录和文件权限分别为 0700、0600。Windows 依赖文件系统的访问控制列表（ACL），请勿将 Pi 数据目录设在共享位置。内容未加密。跳过 `/login`、`/logout`、`/history`、`/exit`、`/quit`、`/reload`、超过 128 KiB 的输入及部分常见凭据格式。过滤不能识别所有敏感内容，使用 `pi --no-session` 可让该次交互只用内存历史。
 - 历史库不可用时会在终端提醒，继续使用 Pi 的内存历史。更新和回退扩展包均不移除历史库。
 
 ## 查看代码变更

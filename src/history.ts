@@ -9,6 +9,7 @@ import {
   readdirSync,
   readSync,
   realpathSync,
+  type Stats,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -120,21 +121,34 @@ export function previousInputs(folder: string, cwd: string) {
     .map(([text]) => text);
 }
 
+// Windows uses inherited ACLs; Node's synthetic group/other bits do not reflect them.
+function privateMode(info: Stats) {
+  return process.platform === "win32" || (info.mode & 0o077) === 0;
+}
+
+function safeHistoryFile(info: Stats) {
+  return info.isFile() && info.nlink === 1 && privateMode(info);
+}
+
 export class InputHistory {
   private db: DatabaseSync;
   constructor(folder: string, cwd: string, sessionDir = "") {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const dir = lstatSync(folder);
-    if (!dir.isDirectory() || (dir.mode & 0o077) !== 0) throw Error("History directory must be private");
+    if (!dir.isDirectory() || !privateMode(dir)) throw Error("History directory must be private");
     const path = join(folder, hash(realpathSync(cwd)) + ".sqlite");
+    // Windows has no O_NOFOLLOW. Reject existing links before opening their target.
+    if (process.platform === "win32") {
+      const existing = lstatSync(path, { throwIfNoEntry: false });
+      if (existing && !safeHistoryFile(existing)) throw Error("Unsafe history file");
+    }
     const fd = openSync(
       path,
       constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK,
       0o600,
     );
     try {
-      const info = fstatSync(fd);
-      if (!info.isFile() || info.nlink !== 1 || (info.mode & 0o077) !== 0) throw Error("Unsafe history file");
+      if (!safeHistoryFile(fstatSync(fd))) throw Error("Unsafe history file");
     } finally {
       closeSync(fd);
     }
@@ -220,14 +234,14 @@ export class SessionHistory {
 export function recentDirectories(folder: string, cwd: string, current: string[]) {
   const unique = new Set(current);
   const dir = lstatSync(folder);
-  if (!dir.isDirectory() || dir.mode & 0o077) return current;
+  if (!dir.isDirectory() || !privateMode(dir)) return current;
   const own = hash(realpathSync(cwd)) + ".sqlite";
   const files = readdirSync(folder, { withFileTypes: true }).flatMap((file) => {
     if (!file.isFile() || file.name === own || !/^[a-f0-9]{64}\.sqlite$/.test(file.name)) return [];
     const path = join(folder, file.name);
     try {
       const info = lstatSync(path);
-      if (info.isFile() && info.nlink === 1 && !(info.mode & 0o077)) return [{ path, time: info.mtimeMs }];
+      if (safeHistoryFile(info)) return [{ path, time: info.mtimeMs }];
     } catch {
       /* Concurrent removal. */
     }
