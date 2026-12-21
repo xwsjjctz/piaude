@@ -18,16 +18,23 @@ export function ordinary(cwd: string, raw: unknown): boolean {
     typeof raw !== "string" ||
     !raw ||
     /^[@~]/.test(raw) ||
-    /[\x00-\x1f\x7f\\]|[^\S ]/u.test(raw) ||
-    raw.split(sep).includes("..")
+    /[\x00-\x1f\x7f]|[^\S ]/u.test(raw) ||
+    raw.split(/[\\/]/).includes("..")
   )
     return false;
+  if (sep === "\\") {
+    // Only allow a colon in an absolute drive prefix, never a drive-relative path or NTFS stream.
+    if (raw.replace(/^[a-z]:[\\/]/i, "").includes(":") || /^[\\/]{2}[?.][\\/]/.test(raw)) return false;
+  } else if (raw.includes("\\")) return false;
   try {
     const base = realpathSync(cwd);
     const rel = relative(resolve(cwd), resolve(cwd, raw));
     if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return false;
     const parts = rel.split(sep);
     if (parts.some((p) => sensitive.test(p))) return false;
+    // Windows can silently trim trailing dots/spaces or interpret names as devices.
+    if (sep === "\\" && parts.some((p) => /[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p)))
+      return false;
     let path = base;
     for (const [i, part] of parts.entries()) {
       path = resolve(path, part);

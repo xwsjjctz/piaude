@@ -13,7 +13,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ordinary } from "./policy.ts";
 
 export type Revision = { digest: string; mode: number; size: number } | null;
@@ -108,9 +108,14 @@ export class Vault {
   }
   path(raw: unknown) {
     if (!ordinary(this.cwd, raw)) throw Error("Protected or unsupported file");
-    const name = relative(this.cwd, resolve(this.cwd, raw as string));
-    if (!ordinary(this.cwd, name) || (this.dir && resolve(this.cwd, name).startsWith(dirname(this.dir) + "/")))
-      throw Error("Unsupported path");
+    const target = resolve(this.cwd, raw as string);
+    const name = relative(this.cwd, target);
+    if (!ordinary(this.cwd, name)) throw Error("Unsupported path");
+    if (this.dir) {
+      const fromStore = relative(dirname(this.dir), target);
+      if (!isAbsolute(fromStore) && fromStore !== ".." && !fromStore.startsWith(".." + sep))
+        throw Error("Inside checkpoint storage");
+    }
     return name;
   }
   private inspect(file: string, save: boolean): Revision {
@@ -123,7 +128,8 @@ export class Vault {
     }
     try {
       const s = fstatSync(fd);
-      if (!s.isFile() || s.nlink !== 1 || s.size > limit || (s.mode & 0o7000) !== 0)
+      if (s.size > limit) throw Error("File exceeds 8 MiB");
+      if (!s.isFile() || s.nlink !== 1 || (s.mode & 0o7000) !== 0)
         throw Error("Unsupported file");
       const b = readFileSync(fd);
       const end = fstatSync(fd);

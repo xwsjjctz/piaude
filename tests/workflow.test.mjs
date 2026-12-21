@@ -35,11 +35,24 @@ test("Snapshots only cover ordinary project files", async () => {
     await writeFile(join(root, "plain.ts"), "test");
     assert.ok(act("plain.ts"));
     assert.ok(act("src/new.ts"));
+    const windows = process.platform === "win32";
+    assert.equal(act("src\\new.ts"), windows);
+    assert.equal(act("src\\nested/new.ts"), windows);
+    if (windows) {
+      for (const path of ["src\\new.ts:stream", "src\\.git.\\config", "src\\NUL.txt", "C:plain.ts"])
+        assert.equal(act(path), false, path);
+    }
     await symlink("missing", join(root, "dangling"));
     await symlink("..", join(root, "outside"));
     await link(join(root, "plain.ts"), join(root, "alias"));
     for (const x of [
       "../outside",
+      "src/../plain.ts",
+      "src\\../plain.ts",
+      "src/..\\plain.ts",
+      "src\\.env",
+      "src\\.git/config",
+      "outside\\new",
       "@path",
       "~/.profile",
       "alias",

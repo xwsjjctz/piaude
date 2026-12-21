@@ -58,6 +58,39 @@ test("Restore and undo after restart retain file contents, creation and permissi
   assert.equal(statSync(file("a")).mode & 0o777, windows ? 0o666 : 0o644);
   assert.deepEqual(combine([...list, ...reverse(merged.changes)]), { changes: [], conflicts: [] });
 });
+test("Nested edits and new files can be restored and replayed with native paths", (t) => {
+  const { v, open, file, read } = fixture(t);
+  mkdirSync(file("src"));
+  const path = v.path("src/demo.ts");
+  assert.equal(path, join("src", "demo.ts"));
+  assert.equal(v.path(file(path)), path);
+  writeFileSync(file(path), "before");
+  const before = v.capture(path);
+  const created = v.path("src/new.ts");
+  assert.equal(v.capture(created), null);
+  writeFileSync(file(path), "after");
+  writeFileSync(file(created), "new");
+  const ref = v.save({
+    changes: [
+      { path, before, after: v.capture("src/demo.ts") },
+      { path: created, before: null, after: v.capture(created) },
+    ],
+  });
+  const next = open();
+  const { changes } = next.load(ref);
+  next.apply(reverse(changes));
+  assert.equal(read(path), "before");
+  assert.equal(existsSync(file(created)), false);
+  next.apply(changes);
+  assert.equal(read(path), "after");
+  assert.equal(read(created), "new");
+});
+test("Checkpoint storage inside a project cannot snapshot itself", (t) => {
+  const { cwd } = fixture(t);
+  const v = new Vault(cwd, "session", join(cwd, "store"));
+  assert.throws(() => v.path("store/session/data"));
+  assert.equal(v.path("store-other/file"), join("store-other", "file"));
+});
 test("External edits, mode changes or symlinks stop the entire batch", (t) => {
   const { v, write, file, read } = fixture(t, false);
   const edits = reverse([write("file", "expected"), write("second", "safe")]);

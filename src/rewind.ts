@@ -1,5 +1,5 @@
 import { stats, writeDiff, lineCount } from "./changes.ts";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   getAgentDir,
   generateDiffString,
@@ -158,7 +158,7 @@ export function rewind(pi: ExtensionAPI, busy: () => boolean) {
     store = undefined;
     if (ctx.mode === "tui") active(ctx);
   });
-  const pending = new Map<string, { path: string; before: Revision } | null>();
+  const pending = new Map<string, { path: string; before: Revision } | { path: string; reason: string }>();
   function active(ctx: ExtensionContext) {
     if (!store)
       store = new Vault(
@@ -173,30 +173,37 @@ export function rewind(pi: ExtensionAPI, busy: () => boolean) {
     const entry = store.load(ref).changes[0];
     return writeDiff(store.text(entry.before), store.text(entry.after), generateDiffString);
   }
-  function skip(ctx: ExtensionContext) {
+  function reason(e: unknown) {
+    // Filesystem error messages can expose absolute paths to private storage.
+    const code = (e as NodeJS.ErrnoException | null)?.code;
+    return code ? "File or storage error: " + plain(code) : error(e);
+  }
+  function skip(ctx: ExtensionContext, path: string, why: string) {
     pi.appendEntry(change, { skip: true });
-    ctx.ui.notify("File not checkpointed · protected path, unsupported file or unavailable storage", "warning");
+    const file = clip(plain(basename(path)), 60);
+    ctx.ui.notify(["File not checkpointed", file, clip(why, 100)].filter(Boolean).join(" · "), "warning");
   }
   // Registered after the permission handler so rejected calls never take snapshots.
   pi.on("tool_call", (e, ctx) => {
     if (ctx.mode !== "tui" || !["edit", "write"].includes(e.toolName)) return;
     if (opened) return { block: true, reason: "Rewind is open." };
+    const raw = (e.input as { path?: unknown })?.path;
     try {
       const v = active(ctx),
-        path = v.path((e.input as any).path);
-      if ([...pending.values()].some((p) => p?.path === path))
+        path = v.path(raw);
+      if ([...pending.values()].some((p) => "before" in p && p.path === path))
         return { block: true, reason: "Wait for the previous edit to this file." };
       pending.set(e.toolCallId, { path, before: v.capture(path) });
-    } catch {
-      pending.set(e.toolCallId, null);
+    } catch (err) {
+      pending.set(e.toolCallId, { path: typeof raw === "string" ? raw : "", reason: reason(err) });
     }
   });
   pi.on("tool_result", (e, ctx) => {
-    if (!pending.has(e.toolCallId)) return;
     const saved = pending.get(e.toolCallId);
+    if (!saved) return;
     pending.delete(e.toolCallId);
-    if (!saved) {
-      if (!e.isError) skip(ctx);
+    if ("reason" in saved) {
+      if (!e.isError) skip(ctx, saved.path, saved.reason);
       return;
     }
     try {
@@ -219,14 +226,14 @@ export function rewind(pi: ExtensionAPI, busy: () => boolean) {
           /* Unavailable text diff must not break checkpointing. */
         }
       }
-    } catch {
-      skip(ctx);
+    } catch (err) {
+      skip(ctx, saved.path, reason(err));
     }
   });
   pi.on("agent_end", (_e, ctx) => {
     if (pending.size) {
       pending.clear();
-      skip(ctx);
+      skip(ctx, "", "Missing tool result");
     }
   });
   pi.on("session_shutdown", () => {
