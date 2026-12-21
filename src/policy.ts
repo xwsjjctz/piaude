@@ -1,8 +1,10 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
 
 export const modes = ["accept", "auto"] as const;
 export type Mode = (typeof modes)[number];
+export const defaultMode: Mode = "auto";
 export const labels: Record<Mode, string> = { accept: "Accept mode", auto: "Auto mode" };
 export const nextMode = (mode: Mode) => modes[(modes.indexOf(mode) + 1) % modes.length];
 export const isEdit = (name: string) => name === "edit" || name === "write";
@@ -10,6 +12,19 @@ export const isEdit = (name: string) => name === "edit" || name === "write";
 const local = new Set(["TodoWrite", "AskUserQuestion"]);
 const sensitive =
   /^(?:\.git|\.pi|\.claude|\.codex|\.agents|\.ssh|\.aws|\.gnupg|\.config|\.vscode|\.idea|\.github|\.env(?:\..*)?|\.npmrc|\.gitconfig|\.gitmodules|\.zshrc|\.bashrc|\.profile|\.mcp\.json|AGENTS\.md|CLAUDE\.md|auth\.json|credentials(?:\..*)?|id_.*|.*\.(?:key|pem|p12|pfx))$/i;
+
+function outside(rel: string) {
+  return rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel);
+}
+
+// Only classify for notification purposes. Vault still validates every saved and restored path.
+export function checkpointScope(cwd: string, raw: unknown) {
+  if (typeof raw !== "string" || !isAbsolute(raw) || raw.split(/[\\/]/).includes("..")) return "check";
+  const target = resolve(cwd, raw);
+  if (!outside(relative(cwd, target))) return "check";
+  const fromTemp = relative(tmpdir(), target);
+  return fromTemp && !outside(fromTemp) ? "external-temp" : "external";
+}
 
 // Deliberately conservative. Pi also accepts @ and ~ path prefixes and normalizes
 // Unicode spaces. Ambiguous names, links and unexpected file types are excluded from checkpoints.
@@ -29,7 +44,7 @@ export function ordinary(cwd: string, raw: unknown): boolean {
   try {
     const base = realpathSync(cwd);
     const rel = relative(resolve(cwd), resolve(cwd, raw));
-    if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return false;
+    if (!rel || outside(rel)) return false;
     const parts = rel.split(sep);
     if (parts.some((p) => sensitive.test(p))) return false;
     // Windows can silently trim trailing dots/spaces or interpret names as devices.

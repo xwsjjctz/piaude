@@ -17,6 +17,7 @@ import {
   readdirSync,
 } from "node:fs";
 import { Vault, combine, reverse } from "../src/snapshots.ts";
+import { checkpointScope } from "../src/policy.ts";
 
 function fixture(t, persist = true) {
   const root = mkdtempSync(join(tmpdir(), "pi-rewind-"));
@@ -84,6 +85,19 @@ test("Nested edits and new files can be restored and replayed with native paths"
   next.apply(changes);
   assert.equal(read(path), "after");
   assert.equal(read(created), "new");
+});
+test("Only external scratch paths skip notifications, never project files under tmp", (t) => {
+  const { cwd, file, v } = fixture(t);
+  const scratch = join(tmpdir(), "la-size-example", "smoke.cjs");
+  assert.equal(checkpointScope(cwd, scratch.replaceAll("\\", "/")), "external-temp");
+  assert.throws(() => v.path(scratch));
+  assert.equal(checkpointScope(cwd, file("smoke.cjs")), "check");
+  assert.equal(checkpointScope(cwd, "smoke.cjs"), "check");
+  assert.equal(checkpointScope(cwd, "../smoke.cjs"), "check");
+  assert.equal(checkpointScope(cwd, file(".env")), "check");
+  assert.throws(() => v.path(file(".env")));
+  assert.equal(checkpointScope(cwd, join(tmpdir() + "-other", "smoke.cjs")), "external");
+  assert.equal(v.path(file("smoke.cjs")), "smoke.cjs");
 });
 test("Checkpoint storage inside a project cannot snapshot itself", (t) => {
   const { cwd } = fixture(t);

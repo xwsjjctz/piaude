@@ -1,10 +1,13 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Text, truncateToWidth as clip } from "@earendil-works/pi-tui";
+import { Container, truncateToWidth as clip } from "@earendil-works/pi-tui";
+import { toolRows } from "./tools.ts";
+import { answerLines, taskProgress } from "./tool-output.ts";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { ask, choose, Queue, type Question } from "./dialogs.ts";
 import {
   decision,
+  defaultMode,
   isEdit,
   labels,
   Meter,
@@ -76,27 +79,8 @@ function preview(name: string, args: Record<string, unknown>) {
   return delegated + JSON.stringify(args, null, 2);
 }
 
-function workflowResult(
-  value: { content: readonly unknown[] },
-  _options: unknown,
-  th: import("@earendil-works/pi-coding-agent").Theme,
-  ctx: { outputPad: number; isError: boolean },
-) {
-  const data = value.content[0] as { text?: string } | undefined;
-  let text = data?.text ?? "";
-  if (text.startsWith("["))
-    try {
-      const rows = JSON.parse(text);
-      text = rows.map((row: any) => row.question + " → " + row.answers.join(", ")).join("\n     ");
-    } catch {}
-  return new Text(
-    th.fg(ctx.isError ? "error" : "muted", "  ⎿  " + text.split("\n").map(clean).join("\n")),
-    ctx.outputPad,
-    0,
-  );
-}
 export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
-  let mode: Mode = "accept",
+  let mode: Mode = defaultMode,
     tasks: Task[] = [],
     visible = true,
     registered = false,
@@ -187,16 +171,30 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
     if (!["TodoWrite", "AskUserQuestion"].includes(name)) return next();
     return {
       renderShell: "self",
-      renderResult: workflowResult,
       renderCall(args, th, c) {
-        const count = (args as { todos?: Task[] })?.todos?.length;
-        const title =
-          name === "TodoWrite" ? "Tasks" + (count === undefined ? "" : " " + count) : "AskUserQuestion";
-        return new Text(
-          th.fg(c.isError ? "error" : c.isPartial ? "dim" : "success", "● ") + th.bold(title),
-          c.outputPad,
-          0,
-        );
+        const { todos, questions } = (args ?? {}) as { todos?: Task[]; questions?: Question[] };
+        const tasks = name === "TodoWrite";
+        const title = tasks ? "Tasks" : "Ask";
+        const detail = tasks ? taskProgress(todos) : questions?.map((q) => q?.header).filter(Boolean).join(", ");
+        const header = th.bold(title) + (detail ? th.fg("muted", "(" + clean(detail) + ")") : "");
+        const color = c.isError ? "error" : c.isPartial ? "dim" : "success";
+        return toolRows(th.fg(color, "● "), [header], c, "…)");
+      },
+      renderResult(value, options, th, ctx) {
+        const block = value.content.find((part) => part.type === "text");
+        const text = block?.type === "text" ? block.text : "";
+        let lines = text.split("\n");
+        if (!ctx.isError && name === "TodoWrite") {
+          const todos = (ctx.args as { todos?: Task[] })?.todos;
+          if (Array.isArray(todos)) {
+            if (!options.expanded || !todos.length) return new Container();
+            lines = todos.map(line);
+          }
+        } else if (!ctx.isError) {
+          lines = answerLines(text, options.expanded);
+        }
+        const rows = lines.map((s) => th.fg(ctx.isError ? "error" : "muted", clean(s)));
+        return toolRows(th.fg("dim", "  ⎿  "), rows, ctx);
       },
     };
   });
@@ -269,7 +267,7 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     live = true;
-    mode = "accept";
+    mode = defaultMode;
     register();
     restore(ctx);
   });

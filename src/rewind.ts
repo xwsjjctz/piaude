@@ -1,4 +1,5 @@
 import { stats, writeDiff, lineCount } from "./changes.ts";
+import { checkpointScope } from "./policy.ts";
 import { basename, join } from "node:path";
 import {
   getAgentDir,
@@ -158,7 +159,7 @@ export function rewind(pi: ExtensionAPI, busy: () => boolean) {
     store = undefined;
     if (ctx.mode === "tui") active(ctx);
   });
-  const pending = new Map<string, { path: string; before: Revision } | { path: string; reason: string }>();
+  const pending = new Map<string, { path: string; before: Revision } | { path: string; reason: string | null }>();
   function active(ctx: ExtensionContext) {
     if (!store)
       store = new Vault(
@@ -178,8 +179,9 @@ export function rewind(pi: ExtensionAPI, busy: () => boolean) {
     const code = (e as NodeJS.ErrnoException | null)?.code;
     return code ? "File or storage error: " + plain(code) : error(e);
   }
-  function skip(ctx: ExtensionContext, path: string, why: string) {
+  function skip(ctx: ExtensionContext, path: string, why: string | null) {
     pi.appendEntry(change, { skip: true });
+    if (why === null) return; // Expected scratch file; still counted in /rewind.
     const file = clip(plain(basename(path)), 60);
     ctx.ui.notify(["File not checkpointed", file, clip(why, 100)].filter(Boolean).join(" · "), "warning");
   }
@@ -189,6 +191,14 @@ export function rewind(pi: ExtensionAPI, busy: () => boolean) {
     if (opened) return { block: true, reason: "Rewind is open." };
     const raw = (e.input as { path?: unknown })?.path;
     try {
+      const scope = checkpointScope(ctx.cwd, raw);
+      if (scope !== "check" && typeof raw === "string") {
+        pending.set(e.toolCallId, {
+          path: raw,
+          reason: scope === "external-temp" ? null : "Outside working directory",
+        });
+        return;
+      }
       const v = active(ctx),
         path = v.path(raw);
       if ([...pending.values()].some((p) => "before" in p && p.path === path))

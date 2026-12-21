@@ -4,8 +4,10 @@ import { stripVTControlCharacters } from "node:util";
 import { mkdtemp, rm, symlink, writeFile, link } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nextMode, decision, taskCommand, validateTasks, pulse, Meter, ordinary } from "../src/policy.ts";
+import { defaultMode, nextMode, decision, taskCommand, validateTasks, pulse, Meter, ordinary } from "../src/policy.ts";
 test("Accept asks for every operation, Auto directly allows all tools", () => {
+  assert.equal(defaultMode, "auto");
+  assert.equal(nextMode(defaultMode), "accept");
   assert.equal(nextMode("accept"), "auto");
   assert.equal(nextMode("auto"), "accept");
   for (const name of [
