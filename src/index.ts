@@ -1,11 +1,10 @@
-import { join } from "node:path";
 import { openSearch } from "./search.ts";
 import { InputHistory, SessionHistory, recentDirectories } from "./history.ts";
 import { previews } from "./preview.ts";
 import { installDiff } from "./diff.ts";
 import { installImages } from "./images.ts";
 import { rewind } from "./rewind.ts";
-import { pulse } from "./policy.ts";
+import { pulse, storageDir } from "./policy.ts";
 import { queueAction } from "./queue.ts";
 import { workflow } from "./workflow.ts";
 import { homedir } from "node:os";
@@ -36,7 +35,7 @@ export default function (pi: ExtensionAPI) {
   let session: string | undefined;
   let history: InputHistory | undefined;
   const memory = new SessionHistory();
-  const folder = join(getAgentDir(), "pi-claude-history");
+  const folder = storageDir(getAgentDir(), "history");
   function search(ctx: ExtensionContext) {
     const sessionScope = { label: "This session", read: () => memory.entries() };
     const db = history;
@@ -132,7 +131,7 @@ export default function (pi: ExtensionAPI) {
     ["usage", 0, "Pi usage · local totals only"],
     ["context", 1, "Context window and remaining tokens"],
     ["stats", 2, "Local usage · /stats 7, 30 or all"],
-    ["help", 3, "Pi Claude shortcuts and commands"],
+    ["help", 3, "Piaude shortcuts and commands"],
     ["shortcuts", 3, "Show keyboard shortcuts"],
   ];
   for (const [name, page, description] of pages)
@@ -189,7 +188,7 @@ export default function (pi: ExtensionAPI) {
       render(width) {
         const icon = [" ▟▄▄▄▙ ", "▐ •ᴗ• ▌", " ▀█▀█▀ "];
         const info = [
-          th.bold("Pi") + th.fg("dim", "  v0.3.5 · Pi " + VERSION),
+          th.bold("Piaude") + th.fg("dim", "  v0.3.6 · Pi " + VERSION),
           clean(ctx.model?.id ?? "No model") + th.fg("dim", "  ·  " + clean(ctx.model?.provider ?? "")),
           th.fg("dim", directory(ctx.cwd)),
         ];
@@ -369,9 +368,9 @@ export default function (pi: ExtensionAPI) {
           const rhs = w < 38 ? right : metrics + "   " + right;
           const lines = [pair(" " + lhs, rhs, w)];
           const all = data.getExtensionStatuses();
-          const mode = all.get("pi-claude-mode") ?? "";
+          const mode = all.get("piaude-mode") ?? "";
           const rest = Array.from(all)
-            .filter(([k]) => k !== "pi-claude-mode")
+            .filter(([k]) => k !== "piaude-mode")
             .map(([, v]) => v)
             .join("  ");
           const statuses = clip([mode, rest].filter(Boolean).join("  "), Math.max(1, w - 3));

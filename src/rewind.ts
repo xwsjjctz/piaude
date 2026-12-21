@@ -1,6 +1,6 @@
 import { stats, writeDiff, lineCount } from "./changes.ts";
-import { checkpointScope } from "./policy.ts";
-import { basename, join } from "node:path";
+import { checkpointScope, storageDir } from "./policy.ts";
+import { basename } from "node:path";
 import {
   getAgentDir,
   generateDiffString,
@@ -14,6 +14,7 @@ import { choose, modal } from "./dialogs.ts";
 import { clean, pair } from "./panels.ts";
 import { Vault, combine, reverse, equal, type Revision, type Change, type Batch } from "./snapshots.ts";
 
+// Keep the serialized session keys and piClaudeWrite details compatible with older sessions.
 const mark = "pi-claude-checkpoint-v3",
   change = "pi-claude-change-v3",
   jump = "pi-claude-rewind-v3",
@@ -165,7 +166,7 @@ export function rewind(pi: ExtensionAPI, busy: () => boolean) {
       store = new Vault(
         ctx.cwd,
         ctx.sessionManager.getSessionId(),
-        ctx.sessionManager.getSessionFile() ? join(getAgentDir(), "pi-claude-checkpoints") : undefined,
+        ctx.sessionManager.getSessionFile() ? storageDir(getAgentDir(), "checkpoints") : undefined,
       );
     return store;
   }

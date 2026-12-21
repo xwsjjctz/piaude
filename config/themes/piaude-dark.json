@@ -1,6 +1,6 @@
 {
   "$schema": "https://pi.dev/schemas/theme.schema.json",
-  "name": "claude-dark",
+  "name": "piaude-dark",
   "appearance": "dark",
   "vars": {
     "text": "#edeae4",

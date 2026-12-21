@@ -21,6 +21,7 @@ import {
 import { clean } from "./panels.ts";
 import { taskSide } from "./task-side.ts";
 
+// These keys are persisted in Pi sessions, including those created before the rename.
 const tasksKey = "pi-claude-tasks-v2";
 const placementKey = "pi-claude-task-placement";
 const demo: Question[] = [
@@ -149,7 +150,7 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   function setMode(target: Mode, ctx: ExtensionContext) {
     mode = target;
     ctx.ui.setStatus(
-      "pi-claude-mode",
+      "piaude-mode",
       ctx.ui.theme.fg(mode === "auto" ? "success" : "accent", "⏵⏵ " + labels[mode] + " · shift+tab"),
     );
   }
@@ -456,13 +457,13 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   pi.on("session_before_compact", (event, ctx) => {
     if (live)
       ctx.ui.setStatus(
-        "pi-claude-compact",
+        "piaude-compact",
         ctx.ui.theme.fg("accent", event.reason === "manual" ? "Compacting…" : "Auto-compacting…"),
       );
   });
   pi.on("session_compact", (event, ctx) => {
     if (!live) return;
-    ctx.ui.setStatus("pi-claude-compact", undefined);
+    ctx.ui.setStatus("piaude-compact", undefined);
     ctx.ui.notify(
       (event.reason === "manual" ? "Compacted" : "Auto-compacted") +
         " · " +
@@ -473,12 +474,12 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   });
   pi.on("session_compact_failed", (event, ctx) => {
     if (!live) return;
-    ctx.ui.setStatus("pi-claude-compact", undefined);
+    ctx.ui.setStatus("piaude-compact", undefined);
     if (!event.aborted)
       ctx.ui.notify("Context compaction failed. Review /context and retry /compact.", "warning");
   });
   pi.on("agent_start", (_e, ctx) => {
-    if (live) ctx.ui.setStatus("pi-claude-last", undefined);
+    if (live) ctx.ui.setStatus("piaude-last", undefined);
     if (!live) return;
     stop();
     meter.begin();
@@ -503,7 +504,7 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
     if (!live) return;
     stop();
     ctx.ui.setWorkingMessage(undefined);
-    ctx.ui.setStatus("pi-claude-last", ctx.ui.theme.fg("dim", meter.summary()));
+    ctx.ui.setStatus("piaude-last", ctx.ui.theme.fg("dim", meter.summary()));
   });
   return {
     toggle,

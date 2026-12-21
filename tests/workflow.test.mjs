@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stripVTControlCharacters } from "node:util";
-import { mkdtemp, rm, symlink, writeFile, link } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile, link } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defaultMode, nextMode, decision, taskCommand, validateTasks, pulse, Meter, ordinary } from "../src/policy.ts";
+import { defaultMode, nextMode, decision, taskCommand, validateTasks, pulse, Meter, ordinary, storageDir } from "../src/policy.ts";
 test("Accept asks for every operation, Auto directly allows all tools", () => {
   assert.equal(defaultMode, "auto");
   assert.equal(nextMode(defaultMode), "accept");
@@ -30,8 +30,22 @@ test("Accept asks for every operation, Auto directly allows all tools", () => {
   }
   for (const name of ["TodoWrite", "AskUserQuestion"]) assert.equal(decision("accept", name), "allow");
 });
+test("Piaude reuses legacy stores independently and prefers existing new directories", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "piaude-storage-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const kind of ["history", "checkpoints"]) {
+    const current = join(root, "piaude-" + kind);
+    const legacy = join(root, "pi-claude-" + kind);
+    assert.equal(storageDir(root, kind), current);
+    await mkdir(legacy);
+    assert.equal(storageDir(root, kind), legacy);
+    await mkdir(current);
+    assert.equal(storageDir(root, kind), current);
+  }
+});
+
 test("Snapshots only cover ordinary project files", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pi-claude-paths-"));
+  const root = await mkdtemp(join(tmpdir(), "piaude-paths-"));
   try {
     const act = (path) => ordinary(root, path);
     await writeFile(join(root, "plain.ts"), "test");

@@ -1,17 +1,30 @@
-# Pi Claude · 0.3.5
+# Piaude · 0.3.6
 
-一个面向 Pi 交互终端的独立扩展，提供可搜索的输入历史、代码与图片预览、检查点回退、权限确认和用量统计。保留 Pi 的模型选择和会话格式。
+Piaude 是一款受 Claude Code 启发的 Pi 终端扩展，提供可搜索的输入历史、代码与图片预览、检查点回退、权限确认和用量统计。保留 Pi 的模型选择和会话格式。
 
 ## 安装
 
-使用 Node.js 24 和 Pi 1.10.0 验证。将仓库克隆到本地后，在包含 `pi-claude` 的父目录运行以下命令。
+使用 Node.js 24 和 Pi 1.10.0 验证。通过 GitHub 安装，Pi 会自动安装依赖：
 
 ```sh
-pi install ./pi-claude
+pi install git:github.com/xwsjjctz/piaude
 pi
 ```
 
+也可以下载 [最新 Release](https://github.com/xwsjjctz/piaude/releases/latest) 中的 `piaude-v*.zip`（不是 GitHub 自动生成的 Source code），解压后在父目录执行 `pi install ./piaude`。ZIP 和 npm 发布包均包含以下插件，无需分别安装：
+
+- [pi-prompt-jump](https://www.npmjs.com/package/pi-prompt-jump)：全屏终端下按 `Alt+Shift+↑/↓` 跳转用户消息，使用 `/prompt-jump status` 查看状态。
+- [@tintinweb/pi-subagents](https://www.npmjs.com/package/@tintinweb/pi-subagents)：通过 `/agents` 管理子代理，包含工作流编写技能。
+
+若已单独安装上述插件，先用 `pi list` 核对来源，移除独立的包声明或在 `pi config` 中禁用重复入口，避免重复注册。只保留一个 Piaude 安装来源。安装后可在 `/settings` 选择 `piaude-dark` 或 `piaude-light`。
+
+**注意：** 默认 Auto 模式下，工具调用不会逐次询问。请仅在可信项目中使用。如需逐次审批，请先执行 `/acceptmode`。
+
 在空输入框按 `?` 查看帮助。已有窗口可用 `/reload`。扩展由 Pi 直接加载 TypeScript。安装前请检查源码，扩展具有当前用户的本地访问权限。
+
+### 从 Pi Claude 升级
+
+若原来从本地源码安装，更新后在仓库根目录运行 `npm ci --legacy-peer-deps --ignore-scripts` 安装插件。原目录未改名时无需重复安装。若已改名，请同步更新 `settings.json` 中的包路径。Piaude 会继续使用已有的 `pi-claude-history/` 和 `pi-claude-checkpoints/`，无需搬移数据。新旧目录同时存在时，优先使用对应的 `piaude-*` 目录。
 
 ### 启用 Shift+Tab
 
@@ -31,10 +44,10 @@ Pi 默认用 `Shift+Tab` 切换思考等级。要用它切换权限模式，请�
 
 | 文件 | 用法 |
 | --- | --- |
-| `config/settings.example.json` | 选择性合并到 `settings.json`。保留自己的模型和已有包列表。仅当仓库位于 Pi 数据目录的 `packages/pi-claude` 时使用示例相对路径。已用 `pi install` 安装则无需重复添加 |
-| `config/themes/` | 将两个主题 JSON 放入 `themes/`，再选择 `claude-dark` 或 `claude-light` |
+| `config/settings.example.json` | 选择性合并到 `settings.json`。保留自己的模型和已有包列表。保留 `pi install` 写入的实际来源，不要重复添加包 |
+| `config/themes/` | 两个主题已随包注册，无需手动复制 |
 | `config/keybindings.json` | 合并到 `keybindings.json`，保留未冲突的自定义键位 |
-| `config/subagents.json` | 使用可选的 `@tintinweb/pi-subagents` 时合并到 `subagents.json`。消息跳转依赖可选的 `pi-prompt-jump` |
+| `config/subagents.json` | 如需汇总子代理用量，将 `reportUsage` 合并到 `subagents.json` |
 | `config/mcp.patch.json` | 将两个服务合并到 `mcp.json` 的 `mcpServers`。需要可执行的 `codegraph` 和 `npx`。Playwright 首次运行可能需要联网。用 `/mcp` 检查服务 |
 | `config/AGENTS.md` | 可选的 CodeGraph 指引，仅在已有 `.codegraph/` 索引时优先使用 |
 
@@ -79,7 +92,7 @@ Pi 默认用 `Shift+Tab` 切换思考等级。要用它切换权限模式，请�
 - 提交时保存普通消息、带参数的内置和扩展 `/` 指令，以及手动输入的 `!` 和 `!!` 命令。未提交的草稿、工具输出、权限问答和图片内容不写入输入历史。
 - 第一次在某个目录启用时，会从该目录近期 Pi 会话中尝试补回用户文字和手动 Shell 命令。最多查看 32 个会话的末尾，单文件读取上限 2 MiB，合计最多 8 MiB。旧版没有保存的斜杠指令无法补回。
 - `/history` 查看本目录的持久化条数。`/history clear` 确认后清空本目录的持久化历史并重置当前输入框的历史，不删除 Pi 会话。不会再次从旧记录批量导入。其他已打开的终端可能仍有内存记录，恢复旧会话时 Pi 也可能回填该会话的消息。
-- 数据存放在 `~/.pi/agent/pi-claude-history/` 的本地 SQLite 文件中，在 macOS 和 Linux 上目录和文件权限分别为 0700、0600。Windows 依赖文件系统的访问控制列表（ACL），请勿将 Pi 数据目录设在共享位置。内容未加密。跳过 `/login`、`/logout`、`/history`、`/exit`、`/quit`、`/reload`、超过 128 KiB 的输入及部分常见凭据格式。过滤不能识别所有敏感内容，使用 `pi --no-session` 可让该次交互只用内存历史。
+- 数据存放在 `~/.pi/agent/piaude-history/` 的本地 SQLite 文件中，在 macOS 和 Linux 上目录和文件权限分别为 0700、0600。Windows 依赖文件系统的访问控制列表（ACL），请勿将 Pi 数据目录设在共享位置。内容未加密。跳过 `/login`、`/logout`、`/history`、`/exit`、`/quit`、`/reload`、超过 128 KiB 的输入及部分常见凭据格式。过滤不能识别所有敏感内容，使用 `pi --no-session` 可让该次交互只用内存历史。
 - 历史库不可用时会在终端提醒，继续使用 Pi 的内存历史。更新和回退扩展包均不移除历史库。
 
 ## 工具调用显示
@@ -139,7 +152,7 @@ Pi 默认用 `Shift+Tab` 切换思考等级。要用它切换权限模式，请�
 
 - 仅记录安装此版后主助手在当前工作目录用 `edit` 和 `write` 修改的可跟踪普通文件。恢复文件内容和普通权限位，移除当时新建的文件。目录、扩展属性、Git 暂存区、Shell、MCP、子代理和外部编辑器产生的改动不在恢复范围内。请继续使用版本控制。
 - 跳过目录外路径、符号链接、硬链接、超过 8 MiB 的文件及部分敏感路径，如 `.git`、`.pi`、`.env` 和密钥文件。无法记录时会提醒。例外是通过绝对路径写到项目外系统临时目录的文件：只在 `/rewind` 中计为未跟踪操作，不弹警告，也不会被回退。恢复前校验文件内容、权限和快照。检测到后续改动、记录不连续或快照损坏时停止该批代码恢复。未被工具记录的变动无法完整追溯。
-- 已保存会话的快照按项目和会话隔离，默认在 `~/.pi/agent/pi-claude-checkpoints/`。快照包含文件原文，保存在本地，未加密，没有自动清理。请勿分享。删除快照后对应代码无法恢复。使用 `--no-session` 时仅临时保存在内存中，重载或退出即丢失。
+- 已保存会话的快照按项目和会话隔离，默认在 `~/.pi/agent/piaude-checkpoints/`。快照包含文件原文，保存在本地，未加密，没有自动清理。请勿分享。删除快照后对应代码无法恢复。使用 `--no-session` 时仅临时保存在内存中，重载或退出即丢失。
 
 ## 任务和选择题
 
@@ -164,6 +177,6 @@ Pi 默认用 `Shift+Tab` 切换思考等级。要用它切换权限模式，请�
 
 ## 参与开发
 
-在仓库根目录运行 `npm test`。用 Pi 加载本地包，修改代码后执行 `/reload`。验证历史搜索时，可在临时项目中提交一条普通消息和 `/checkpoint 修改前`，重启 Pi 后输入 `Ctrl+R` 和 `ckpt`，分别验证回填和取消。再用 `pi --no-session` 确认无法访问持久化记录。
+在仓库根目录运行 `npm ci --legacy-peer-deps --ignore-scripts`，再运行 `npm test`。在父目录执行 `pi install ./piaude` 可加载本地源码。用 Pi 加载本地包，修改代码后执行 `/reload`。验证历史搜索时，可在临时项目中提交一条普通消息和 `/checkpoint 修改前`，重启 Pi 后输入 `Ctrl+R` 和 `ckpt`，分别验证回填和取消。再用 `pi --no-session` 确认无法访问持久化记录。
 
 `src/index.ts` 注册扩展与编辑器。`src/history.ts` 管理本地输入，`src/fuzzy.ts` 负责匹配，`src/search.ts` 负责面板。测试使用合成数据。版本库仅跟踪明确列出的文件，新增模块或测试时同步更新 `.gitignore` 并检查暂存区。请勿提交真实设置、登录凭据、会话、历史库、快照、备份或终端日志。

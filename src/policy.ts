@@ -1,6 +1,13 @@
-import { lstatSync, realpathSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
+
+// Reuse existing stores in place so upgrades never move an open database or snapshot vault.
+export function storageDir(agentDir: string, kind: "history" | "checkpoints") {
+  const current = join(agentDir, "piaude-" + kind);
+  const legacy = join(agentDir, "pi-claude-" + kind);
+  return existsSync(current) || !existsSync(legacy) ? current : legacy;
+}
 
 export const modes = ["accept", "auto"] as const;
 export type Mode = (typeof modes)[number];

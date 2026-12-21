@@ -1,5 +1,5 @@
 {
-  "theme": "claude-dark",
+  "theme": "piaude-dark",
   "hideThinkingBlock": true,
   "quietStartup": "header",
   "defaultTools": [
@@ -8,10 +8,5 @@
   ],
   "terminal": {
     "showImages": false
-  },
-  "packages": [
-    "./packages/pi-claude",
-    "npm:@tintinweb/pi-subagents",
-    "npm:pi-prompt-jump"
-  ]
+  }
 }

@@ -10,13 +10,14 @@
 !/.github/workflows/release.yml
 !/README.md
 !/package.json
+!/package-lock.json
 !/config/AGENTS.md
 !/config/keybindings.json
 !/config/mcp.patch.json
 !/config/settings.example.json
 !/config/subagents.json
-!/config/themes/claude-dark.json
-!/config/themes/claude-light.json
+!/config/themes/piaude-dark.json
+!/config/themes/piaude-light.json
 !/src/changes.ts
 !/src/dialogs.ts
 !/src/diff.ts

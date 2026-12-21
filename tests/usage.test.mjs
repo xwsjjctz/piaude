@@ -49,7 +49,7 @@ test("Unpriced records are distinct from provider reported zero cost", () => {
   assert.equal(price(summarize([row]).total), "$0.0000");
 });
 test("Historical usage deduplicates inherited entries and ignores symlinks and broken lines", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pi-claude-test-"));
+  const root = await mkdtemp(join(tmpdir(), "piaude-test-"));
   try {
     const dir = join(root, "project");
     await mkdir(dir);
