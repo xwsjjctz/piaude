@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Release notes
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: npm test
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Package and publish the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        shell: bash
+        run: |
+          version=$(jq -er .version package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "v$version · Pi " src/index.ts
+          grep -Fxq "# Pi Claude · $version" README.md
+          tag="v$version"
+          archive="pi-claude-$tag.zip"
+          git archive --format=zip --prefix=pi-claude/ -o "$archive" "$GITHUB_SHA" -- package.json README.md src config
+          sha256sum "$archive" > "$archive.sha256"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Pi Claude $tag" --notes "$NOTES" "$archive" "$archive.sha256"

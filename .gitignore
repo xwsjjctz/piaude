@@ -5,6 +5,9 @@
 !/config/
 !/config/themes/
 !/.gitignore
+!/.github/
+!/.github/workflows/
+!/.github/workflows/release.yml
 !/README.md
 !/package.json
 !/config/AGENTS.md

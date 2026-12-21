@@ -188,7 +188,7 @@ export default function (pi: ExtensionAPI) {
       render(width) {
         const icon = [" ▄▄▄▄▄ ", "▐ ▌ ▌ ▌", "  ▀ ▀  "];
         const info = [
-          th.bold("Pi Claude") + th.fg("dim", "  v0.3.4 · Pi " + VERSION),
+          th.bold("Pi Claude") + th.fg("dim", "  v0.3.5 · Pi " + VERSION),
           clean(ctx.model?.id ?? "No model") + th.fg("dim", "  ·  " + clean(ctx.model?.provider ?? "")),
           th.fg("dim", directory(ctx.cwd)),
         ];

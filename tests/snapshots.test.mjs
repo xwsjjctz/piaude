@@ -38,22 +38,24 @@ function fixture(t, persist = true) {
 }
 test("Restore and undo after restart retain file contents, creation and permissions", (t) => {
   const { v, open, write, file, read, cwd } = fixture(t);
+  // Windows exposes the read-only attribute, not POSIX execute or group bits.
+  const windows = process.platform === "win32";
   write("a", "original", 0o755);
   const list = [write("a", "first"), write("b", "new"), write("a", "second")];
   const ref = v.save({ changes: list });
-  assert.equal(statSync(join(v.dir, ref)).mode & 0o777, 0o600);
+  assert.equal(statSync(join(v.dir, ref)).mode & 0o777, windows ? 0o666 : 0o600);
   const next = open();
   assert.throws(() => open("different").load(ref));
   const merged = combine(next.load(ref).changes);
   assert.deepEqual(merged.conflicts, []);
   next.apply(reverse(merged.changes));
   assert.equal(read("a"), "original");
-  assert.equal(statSync(file("a")).mode & 0o777, 0o755);
+  assert.equal(statSync(file("a")).mode & 0o777, windows ? 0o666 : 0o755);
   assert.deepEqual(readdirSync(cwd), ["a"]);
   next.apply(merged.changes);
   assert.equal(read("a"), "second");
   assert.equal(read("b"), "new");
-  assert.equal(statSync(file("a")).mode & 0o777, 0o644);
+  assert.equal(statSync(file("a")).mode & 0o777, windows ? 0o666 : 0o644);
   assert.deepEqual(combine([...list, ...reverse(merged.changes)]), { changes: [], conflicts: [] });
 });
 test("External edits, mode changes or symlinks stop the entire batch", (t) => {
@@ -63,8 +65,9 @@ test("External edits, mode changes or symlinks stop the entire batch", (t) => {
   assert.throws(() => v.apply(edits));
   assert.equal(read("second"), "safe");
   writeFileSync(file("file"), "expected");
-  chmodSync(file("file"), 0o755);
-  assert.throws(() => v.apply(edits));
+  chmodSync(file("file"), process.platform === "win32" ? 0o444 : 0o755);
+  assert.throws(() => v.apply(edits), /Changed or unavailable/);
+  chmodSync(file("file"), 0o644);
   unlinkSync(file("file"));
   symlinkSync("second", file("file"));
   assert.throws(() => v.apply(edits));

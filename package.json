@@ -1,6 +1,6 @@
 {
   "name": "pi-claude",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "private": true,
   "description": "Claude Code-style terminal controls and local usage views for Pi",
   "type": "module",
