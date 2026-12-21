@@ -6,6 +6,7 @@ import { installDiff } from "./diff.ts";
 import { installImages } from "./images.ts";
 import { rewind } from "./rewind.ts";
 import { pulse } from "./policy.ts";
+import { queueAction } from "./queue.ts";
 import { workflow } from "./workflow.ts";
 import { homedir } from "node:os";
 import {
@@ -186,9 +187,9 @@ export default function (pi: ExtensionAPI) {
     ctx.ui.setHeader((_tui, th) => ({
       invalidate() {},
       render(width) {
-        const icon = [" ▄▄▄▄▄ ", "▐ ▌ ▌ ▌", "  ▀ ▀  "];
+        const icon = [" ▟▄▄▄▙ ", "▐ •ᴗ• ▌", " ▀█▀█▀ "];
         const info = [
-          th.bold("Pi Claude") + th.fg("dim", "  v0.3.5 · Pi " + VERSION),
+          th.bold("Pi") + th.fg("dim", "  v0.3.5 · Pi " + VERSION),
           clean(ctx.model?.id ?? "No model") + th.fg("dim", "  ·  " + clean(ctx.model?.provider ?? "")),
           th.fg("dim", directory(ctx.cwd)),
         ];
@@ -208,6 +209,10 @@ export default function (pi: ExtensionAPI) {
         render(w: number) {
           const rows = super.render(w);
           if (w >= 5 && rows[1]?.startsWith("  ")) rows[1] = ctx.ui.theme.fg("accent", "❯ ") + rows[1].slice(2);
+          if (!ctx.isIdle() && !this.isShowingAutocomplete() && w >= 24) {
+            const hint = w >= 48 ? " Enter 插嘴 · Tab 排队 · Alt+↑ 取回 · Esc 中断" : " Enter 插嘴 · Tab 排队";
+            rows.push(clip(ctx.ui.theme.fg("dim", hint), w));
+          }
           return rows;
         }
         private escAt = 0;
@@ -291,11 +296,14 @@ export default function (pi: ExtensionAPI) {
             tui.requestRender();
             return;
           }
+          const key = matchesKey(data, "tab") ? "tab" : matchesKey(data, "alt+up") ? "alt+up" : undefined;
+          const action = key && queueAction(key, ctx, this);
+          const handler = action && this.actionHandlers.get(action);
+          if (handler && action === "app.message.dequeue") return handler();
+          // Share the submission guard with native follow-up so Tab records history once.
           // Pi consumes built-in slash commands before it records input history.
-          // Capture the final text after completion only on a real editor submit.
-          // Restore the callback before dispatch so aliases do not add a second entry.
           const submit = this.onSubmit;
-          if (!submit || !(kb.matches(data, "tui.input.submit") || kb.matches(data, "app.message.followUp")))
+          if (!submit || !(handler || kb.matches(data, "tui.input.submit") || kb.matches(data, "app.message.followUp")))
             return super.handleInput(data);
           this.submitting = true;
           this.onSubmit = (text) => {
@@ -304,7 +312,8 @@ export default function (pi: ExtensionAPI) {
             return submit(text);
           };
           try {
-            super.handleInput(data);
+            if (handler) handler();
+            else super.handleInput(data);
           } finally {
             this.submitting = false;
             this.onSubmit = submit;

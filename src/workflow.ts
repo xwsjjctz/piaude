@@ -19,8 +19,10 @@ import {
   type Mode,
 } from "./policy.ts";
 import { clean } from "./panels.ts";
+import { taskSide } from "./task-side.ts";
 
 const tasksKey = "pi-claude-tasks-v2";
+const placementKey = "pi-claude-task-placement";
 const demo: Question[] = [
   {
     header: "Style",
@@ -39,7 +41,7 @@ const demo: Question[] = [
 ];
 const block = (reason: string) => ({ block: true, reason });
 const result = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
-const markers = { pending: "◻", in_progress: "◼", completed: "✔" };
+const markers = { pending: "◻", in_progress: "◼", completed: "✓" };
 const line = (t: Task) =>
   markers[t.status] + " " + clean(t.status === "in_progress" && t.activeForm ? t.activeForm : t.content);
 function hasAgents() {
@@ -82,6 +84,7 @@ function preview(name: string, args: Record<string, unknown>) {
 export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   let mode: Mode = defaultMode,
     tasks: Task[] = [],
+    placement: "side" | "bottom" = "side",
     visible = true,
     registered = false,
     live = false;
@@ -100,32 +103,42 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
       return;
     }
     const done = tasks.filter((t) => t.status === "completed").length;
-    ctx.ui.setWidget(tasksKey, (_tui, th) => ({
-      invalidate() {},
-      render(w) {
-        const start = tasks.findIndex((t) => t.status === "in_progress");
-        const first = Math.min(Math.max(0, tasks.length - 5), Math.max(0, (start < 0 ? done : start) - 1));
-        return [
+    const start = tasks.findIndex((t) => t.status === "in_progress");
+    const first = Math.min(Math.max(0, tasks.length - 5), Math.max(0, (start < 0 ? done : start) - 1));
+    const title = `Tasks  ${done}/${tasks.length}`;
+    ctx.ui.setWidget(tasksKey, (tui, th) => {
+      const rows = (width: number) =>
+        tasks.slice(first, first + 5).map((t) =>
           th.fg(
-            "muted",
-            "  Tasks  " +
-              done +
-              "/" +
-              tasks.length +
-              "  ·  ctrl+t to hide" +
-              (tasks.length > 5 ? "  ·  /todos for all" : ""),
+            t.status === "completed" ? "dim" : t.status === "in_progress" ? "accent" : "text",
+            clip(line(t), width, "…"),
           ),
-          ...tasks
-            .slice(first, first + 5)
-            .map((t) =>
-              th.fg(
-                t.status === "completed" ? "dim" : t.status === "in_progress" ? "accent" : "text",
-                "  " + line(t),
-              ),
-            ),
-        ].map((row) => clip(row, w));
-      },
-    }));
+        );
+      if (placement === "side") {
+        return taskSide(tui, (w, h) => {
+          const rail = th.fg("dim", "│ ");
+          const body = [
+            "",
+            th.fg("muted", th.bold(title)),
+            "",
+            ...rows(w - 2),
+            "",
+            th.fg("dim", tasks.length > 5 ? "/todos · Ctrl+T" : "Ctrl+T hide"),
+          ];
+          return Array.from({ length: Math.max(h, body.length) }, (_, i) => rail + (body[i] ?? ""));
+        });
+      }
+      return {
+        invalidate() {},
+        render(w) {
+          const hint = "  ·  ctrl+t to hide" + (tasks.length > 5 ? "  ·  /todos for all" : "");
+          return [
+            clip(th.fg("muted", "  " + title + hint), w),
+            ...rows(Math.max(1, w - 2)).map((row) => clip("  " + row, w)),
+          ];
+        },
+      };
+    });
   }
   function save(items: Task[], ctx: ExtensionContext) {
     validateTasks(items);
@@ -142,9 +155,11 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   }
   function restore(ctx: ExtensionContext) {
     tasks = [];
+    placement = "side";
     visible = true;
     for (const e of ctx.sessionManager.getBranch()) {
       if (e.type !== "custom") continue;
+      if (e.customType === placementKey && (e.data === "side" || e.data === "bottom")) placement = e.data;
       if (e.customType === tasksKey) {
         try {
           const data = e.data as Task[];
@@ -322,10 +337,19 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
     },
   });
   pi.registerCommand("todo", {
-    description: "Manage tasks · add <text> | start N | done N | pending N | clear",
+    description: "Manage tasks · side | bottom | add <text> | start N | done N | pending N | clear",
     handler: async (args, ctx) => {
       if (!live) return;
-      if (!args.trim()) {
+      const target = args.trim().toLowerCase();
+      if (target === "side" || target === "bottom") {
+        if (placement !== target) pi.appendEntry(placementKey, target);
+        placement = target;
+        visible = true;
+        show(ctx);
+        ctx.ui.notify(target === "side" ? "Tasks: right column (hidden below 88×18)" : "Tasks: bottom", "info");
+        return;
+      }
+      if (!target) {
         toggle(ctx);
         return;
       }
