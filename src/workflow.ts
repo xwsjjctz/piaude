@@ -1,5 +1,5 @@
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Container, truncateToWidth as clip } from "@earendil-works/pi-tui";
+import { Container, truncateToWidth as clip, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { toolRows } from "./tools.ts";
 import { answerLines, taskProgress } from "./tool-output.ts";
 import { Type } from "typebox";
@@ -45,8 +45,8 @@ const demo: Question[] = [
 const block = (reason: string) => ({ block: true, reason });
 const result = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 const markers = { pending: "◻", in_progress: "◼", completed: "✓" };
-const line = (t: Task) =>
-  markers[t.status] + " " + clean(t.status === "in_progress" && t.activeForm ? t.activeForm : t.content);
+const taskText = (t: Task) => clean(t.status === "in_progress" && t.activeForm ? t.activeForm : t.content);
+const line = (t: Task) => markers[t.status] + " " + taskText(t);
 function hasAgents() {
   const registry = (globalThis as any)[Symbol.for("pi-subagents:manager")];
   return !!registry?.hasRunning?.();
@@ -107,26 +107,41 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
     }
     const done = tasks.filter((t) => t.status === "completed").length;
     const start = tasks.findIndex((t) => t.status === "in_progress");
-    const first = Math.min(Math.max(0, tasks.length - 5), Math.max(0, (start < 0 ? done : start) - 1));
-    const title = `Tasks  ${done}/${tasks.length}`;
+    const focus = start < 0 ? Math.min(done, tasks.length - 1) : start;
+    const first = Math.min(Math.max(0, tasks.length - 5), Math.max(0, focus - 1));
+    const total = tasks.length;
+    const windowTasks = tasks.slice(first, first + 5);
+    const title = `Tasks  ${done}/${total}`;
     ctx.ui.setWidget(tasksKey, (tui, th) => {
-      const rows = (width: number) =>
-        tasks.slice(first, first + 5).map((t) =>
-          th.fg(
-            t.status === "completed" ? "dim" : t.status === "in_progress" ? "accent" : "text",
-            clip(line(t), width, "…"),
-          ),
-        );
+      const rows = (width: number, height: number) => {
+        const groups = windowTasks.map((t) => {
+          const color = t.status === "completed" ? "dim" : t.status === "in_progress" ? "accent" : "text";
+          return wrapTextWithAnsi(taskText(t), Math.max(2, width - 2)).map((text, i) =>
+            th.fg(color, (i === 0 ? markers[t.status] + " " : "  ") + text),
+          );
+        });
+        // Reserve room for the active task, then fit whole neighboring tasks around it.
+        let lo = focus - first;
+        let hi = lo + 1;
+        let remaining = height - groups[lo].length;
+        while (lo > 0 && groups[lo - 1].length <= remaining) remaining -= groups[--lo].length;
+        while (hi < groups.length && groups[hi].length <= remaining) remaining -= groups[hi++].length;
+        return {
+          lines: groups.slice(lo, hi).flat().slice(0, height),
+          more: hi - lo < total || remaining < 0,
+        };
+      };
       if (placement === "side") {
         return taskSide(tui, (w, h) => {
           const rail = th.fg("dim", "│ ");
+          const { lines, more } = rows(w - 2, Math.max(6, h - 5));
           const body = [
             "",
             th.fg("muted", th.bold(title)),
             "",
-            ...rows(w - 2),
+            ...lines,
             "",
-            th.fg("dim", tasks.length > 5 ? "/todos · Ctrl+T" : "Ctrl+T hide"),
+            th.fg("dim", more ? "/todos · Ctrl+T" : "Ctrl+T hide"),
           ];
           return Array.from({ length: Math.max(h, body.length) }, (_, i) => rail + (body[i] ?? ""));
         });
@@ -134,10 +149,11 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
       return {
         invalidate() {},
         render(w) {
-          const hint = "  ·  ctrl+t to hide" + (tasks.length > 5 ? "  ·  /todos for all" : "");
+          const { lines, more } = rows(w - 2, Math.max(5, Math.floor(tui.terminal.rows / 2)));
+          const hint = more ? "  ·  /todos  ·  Ctrl+T hide" : "  ·  Ctrl+T hide";
           return [
             clip(th.fg("muted", "  " + title + hint), w),
-            ...rows(Math.max(1, w - 2)).map((row) => clip("  " + row, w)),
+            ...lines.map((row) => clip("  " + row, w, "")),
           ];
         },
       };

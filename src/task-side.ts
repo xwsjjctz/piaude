@@ -1,7 +1,9 @@
 import { HStack, VStack, ScrollView, truncateToWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 
-const width = 18;
-const fits = (cols: number, rows: number) => cols >= 70 + width && rows >= 18;
+// Keep 70 columns for the conversation, even when the sidebar is squeezed.
+const minBody = 70;
+const maxSide = 26;
+const fits = (cols: number, rows: number) => cols >= minBody + 18 && rows >= 18;
 
 // Pi 1.10 exposes the shared document as the first child, but only the
 // fullscreen renderer has a layout root. Leave the entire input dock alone.
@@ -29,12 +31,13 @@ export function taskSide(tui: TUI, draw: (width: number, height: number) => stri
       const native = parent[node];
       if (!native || !native.call(parent).entries.some((e) => e.component === child)) continue;
       const split = new HStack([
-        { component: child, basis: 0, grow: 1, minSize: 1 },
-        { component: side, basis: width, shrink: 0, visible: (v) => fits(v.width, v.height) },
+        { component: child, basis: minBody, grow: 1, shrink: 0 },
+        { component: side, basis: maxSide, shrink: 1, visible: (v) => fits(v.width, v.height) },
       ]);
       const descriptor = Object.getOwnPropertyDescriptor(parent, node);
       const layout = () => {
         const base = native.call(parent);
+        if (!fits(tui.terminal.columns, tui.terminal.rows)) return base;
         return { ...base, entries: base.entries.map((e) => e.component === child ? { ...e, component: split } : e) };
       };
       parent[node] = layout;
@@ -60,6 +63,7 @@ export function taskSide(tui: TUI, draw: (width: number, height: number) => stri
   // a copy of the task list on every page of the transcript.
   function render(this: Component, cols: number) {
     if (disposed || tui.mode !== "regular" || !fits(cols, tui.terminal.rows)) return original.call(this, cols);
+    const width = Math.min(maxSide, cols - minBody);
     const left = cols - width;
     const source = original.call(this, left);
     const lines = source.slice();
