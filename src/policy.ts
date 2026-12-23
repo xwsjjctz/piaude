@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -7,6 +7,22 @@ export function storageDir(agentDir: string, kind: "history" | "checkpoints") {
   const current = join(agentDir, "piaude-" + kind);
   const legacy = join(agentDir, "pi-claude-" + kind);
   return existsSync(current) || !existsSync(legacy) ? current : legacy;
+}
+
+export type TaskPlacement = "side" | "bottom";
+const placementFile = "piaude-todo-placement";
+
+export function readTaskPlacement(agentDir: string): TaskPlacement {
+  try {
+    return readFileSync(join(agentDir, placementFile), "utf8").trim() === "side" ? "side" : "bottom";
+  } catch {
+    return "bottom";
+  }
+}
+
+export function saveTaskPlacement(agentDir: string, placement: TaskPlacement) {
+  mkdirSync(agentDir, { recursive: true });
+  writeFileSync(join(agentDir, placementFile), placement + "\n");
 }
 
 export const modes = ["accept", "auto"] as const;

@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Container, truncateToWidth as clip } from "@earendil-works/pi-tui";
 import { toolRows } from "./tools.ts";
 import { answerLines, taskProgress } from "./tool-output.ts";
@@ -13,6 +13,9 @@ import {
   Meter,
   modes,
   nextMode,
+  readTaskPlacement,
+  saveTaskPlacement,
+  type TaskPlacement,
   taskCommand,
   validateTasks,
   type Task,
@@ -21,9 +24,8 @@ import {
 import { clean } from "./panels.ts";
 import { taskSide } from "./task-side.ts";
 
-// These keys are persisted in Pi sessions, including those created before the rename.
+// Only task data belongs to a session branch.
 const tasksKey = "pi-claude-tasks-v2";
-const placementKey = "pi-claude-task-placement";
 const demo: Question[] = [
   {
     header: "Style",
@@ -85,7 +87,7 @@ function preview(name: string, args: Record<string, unknown>) {
 export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   let mode: Mode = defaultMode,
     tasks: Task[] = [],
-    placement: "side" | "bottom" = "side",
+    placement: TaskPlacement = "bottom",
     visible = true,
     registered = false,
     live = false;
@@ -156,11 +158,10 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
   }
   function restore(ctx: ExtensionContext) {
     tasks = [];
-    placement = "side";
+    placement = readTaskPlacement(getAgentDir());
     visible = true;
     for (const e of ctx.sessionManager.getBranch()) {
       if (e.type !== "custom") continue;
-      if (e.customType === placementKey && (e.data === "side" || e.data === "bottom")) placement = e.data;
       if (e.customType === tasksKey) {
         try {
           const data = e.data as Task[];
@@ -343,10 +344,15 @@ export function workflow(pi: ExtensionAPI, beforeDialog: () => void) {
       if (!live) return;
       const target = args.trim().toLowerCase();
       if (target === "side" || target === "bottom") {
-        if (placement !== target) pi.appendEntry(placementKey, target);
         placement = target;
         visible = true;
         show(ctx);
+        try {
+          saveTaskPlacement(getAgentDir(), target);
+        } catch (err) {
+          ctx.ui.notify(`Tasks: ${target} (not saved: ${(err as Error).message})`, "warning");
+          return;
+        }
         ctx.ui.notify(target === "side" ? "Tasks: right column (hidden below 88×18)" : "Tasks: bottom", "info");
         return;
       }

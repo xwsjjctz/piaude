@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import { mkdir, mkdtemp, rm, symlink, writeFile, link } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defaultMode, nextMode, decision, taskCommand, validateTasks, pulse, Meter, ordinary, storageDir } from "../src/policy.ts";
+import { defaultMode, nextMode, decision, taskCommand, validateTasks, pulse, Meter, ordinary, storageDir, readTaskPlacement, saveTaskPlacement } from "../src/policy.ts";
 test("Accept asks for every operation, Auto directly allows all tools", () => {
   assert.equal(defaultMode, "auto");
   assert.equal(nextMode(defaultMode), "accept");
@@ -42,6 +42,20 @@ test("Piaude reuses legacy stores independently and prefers existing new directo
     await mkdir(current);
     assert.equal(storageDir(root, kind), current);
   }
+});
+
+test("Todo placement defaults to bottom and persists per user", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "piaude-placement-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const user = join(root, "agent");
+  assert.equal(readTaskPlacement(user), "bottom");
+  saveTaskPlacement(user, "side");
+  assert.equal(readTaskPlacement(user), "side");
+  assert.equal(readTaskPlacement(join(root, "other-agent")), "bottom");
+  saveTaskPlacement(user, "bottom");
+  assert.equal(readTaskPlacement(user), "bottom");
+  await writeFile(join(user, "piaude-todo-placement"), "invalid");
+  assert.equal(readTaskPlacement(user), "bottom");
 });
 
 test("Snapshots only cover ordinary project files", async () => {
