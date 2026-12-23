@@ -47,7 +47,7 @@ Pi 默认用 `Shift+Tab` 切换思考等级。要用它切换权限模式，请�
 | `config/settings.example.json` | 选择性合并到 `settings.json`。保留自己的模型和已有包列表。保留 `pi install` 写入的实际来源，不要重复添加包 |
 | `config/themes/` | 两个主题已随包注册，无需手动复制 |
 | `config/keybindings.json` | 合并到 `keybindings.json`，保留未冲突的自定义键位 |
-| `config/subagents.json` | 如需汇总子代理用量，将 `reportUsage` 合并到 `subagents.json` |
+| `config/subagents.json` | 合并到 `~/.pi/agent/subagents.json`。`reportUsage: true` 汇总子代理用量，`widgetMode: "off"` 隐藏输入框上方的进度树，不影响下方的 Fleet View |
 | `config/mcp.patch.json` | 将两个服务合并到 `mcp.json` 的 `mcpServers`。需要可执行的 `codegraph` 和 `npx`。Playwright 首次运行可能需要联网。用 `/mcp` 检查服务 |
 | `config/AGENTS.md` | 可选的 CodeGraph 指引，仅在已有 `.codegraph/` 索引时优先使用 |
 

@@ -1,3 +1,4 @@
 {
-  "reportUsage": true
+  "reportUsage": true,
+  "widgetMode": "off"
 }
